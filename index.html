@@ -1,0 +1,241 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>who am i</title>
+<style>
+body{margin:0;overflow:hidden;background:#000}
+canvas{display:block}
+</style>
+</head>
+<body>
+<canvas></canvas>
+<script>
+
+let d=document,
+cv=d.querySelector('canvas'),
+c=cv.getContext('2d'),
+noiseCanvas=d.createElement('canvas'),
+noiseCtx=noiseCanvas.getContext('2d'),
+wi=window,
+w,h,
+
+r=Math.random,
+t0=performance.now(),
+clickRipples=[],
+burst=[],
+a=new(wi.AudioContext||wi.webkitAudioContext),
+gg=a.createGain(),
+
+stanzas=[
+  {lines:["Who am I?"],       id:'q'},
+  {lines:["I shift","when seen."],  id:'n'},
+  {lines:["You won't","catch me still."], id:'n'},
+  {lines:["What am I?"],      id:'q'},
+  {lines:["Something","familiar"],  id:'n'},
+  {lines:["yet","shifting."],  id:'n'},
+  {lines:["Where am I?"],     id:'q'},
+  {lines:["Between your clicks","and your confusion."], id:'n'},
+  {lines:["Clue:","you're involved."], id:'n'},
+  {lines:["Answer:","Me."],   id:'me'},
+  {lines:["but only because","you said so."], id:'coda'}
+],
+
+si=0,
+phase=0,
+ghosts=[],
+mouseX=w/2||250,
+mouseY=h/2||250,
+lastMouse=0,
+
+resize=()=>{
+  ({innerWidth:w,innerHeight:h}=wi)
+  cv.width=w;cv.height=h
+},
+
+tone=idx=>{
+  let now=a.currentTime,
+    freqs=[[196,220],[220,261.6],[261.6,196],[174.6,220],[196,174.6],
+            [220,246.9],[174.6,196],[261.6,220],[246.9,261.6],[130.8,196]],
+    f=freqs[idx%freqs.length],
+    o=a.createOscillator(),g2=a.createGain(),
+    o2=a.createOscillator(),g3=a.createGain()
+  o.type='sine';o.frequency.value=f[0]
+  o2.type='triangle';o2.frequency.value=f[1]
+  g2.gain.setValueAtTime(0.001,now)
+  g2.gain.exponentialRampToValueAtTime(0.06,now+0.5)
+  g2.gain.exponentialRampToValueAtTime(0.001,now+4.5)
+  g3.gain.setValueAtTime(0.001,now)
+  g3.gain.exponentialRampToValueAtTime(0.03,now+1)
+  g3.gain.exponentialRampToValueAtTime(0.001,now+4)
+  o.connect(g2);g2.connect(gg)
+  o2.connect(g3);g3.connect(gg)
+  o.start(now);o.stop(now+5)
+  o2.start(now+0.3);o2.stop(now+5)
+},
+
+advance=()=>{
+  ghosts.push({si,alpha:1,dx:(r()-0.5)*w*0.35,dy:(r()-0.5)*h*0.25,speed:r()*0.3+0.1})
+  if(ghosts.length>6) ghosts.shift()
+  si=(si+1)%stanzas.length
+  tone(si)
+},
+
+drawText=(lines,cx,cy,fs,alpha,col,lw)=>{
+  c.globalAlpha=alpha
+  c.strokeStyle=col
+  c.lineWidth=lw
+  c.textAlign='center'
+  c.textBaseline='middle'
+  c.font=`${fs}px sans-serif`
+  let gap=fs*1.1
+  let top=cy-(lines.length-1)*gap/2
+  lines.forEach((l,i)=>c.strokeText([...l].join(' '),cx,top+i*gap))
+},
+
+fitFont=(lines,maxW,startFs)=>{
+  let fs=startFs
+  c.font=`${fs}px sans-serif`
+  while(lines.some(l=>c.measureText([...l].join(' ')).width>maxW*0.88)&&fs>10) {
+    fs-=2;c.font=`${fs}px sans-serif`
+  }
+  return fs
+},
+drawNoise=(intensity=1)=>{
+  noiseCanvas.width=80
+  noiseCanvas.height=80
+
+  let id=noiseCtx.getImageData(0,0,80,80),
+      p=id.data
+
+  for(let j=0;j<p.length;j+=4){
+    p[j]=r()*120
+    p[j+1]=r()*180
+    p[j+2]=r()*255
+    p[j+3]=r()*90*intensity
+  }
+
+  noiseCtx.putImageData(id,0,0)
+
+  c.globalAlpha=0.8
+  c.fillStyle=c.createPattern(noiseCanvas,'repeat')
+  c.fillRect(0,0,w,h)
+  c.globalAlpha=1
+},
+
+draw=now=>{
+  let t=(now-t0)/1000
+  phase=t
+
+  // parallax — mouse pulls identity slightly
+  let mx=mouseX||w/2, my=mouseY||h/2
+  let px=(mx-w/2)*0.04, py=(my-h/2)*0.04
+
+  c.clearRect(0,0,w,h)
+
+  let st=stanzas[si]
+  let isAnswer=st.id==='me'
+let isQuestion=st.id==='q'
+
+  // subtle background breath
+  let br=Math.sin(t*0.4)*0.015+0.025
+  let bg=c.createRadialGradient(w/2,h/2,0,w/2,h/2,Math.min(w,h)*0.7)
+  bg.addColorStop(0,`hsla(210,30%,8%,${br})`)
+  bg.addColorStop(1,'rgba(0,0,0,0)')
+  c.fillStyle=bg;c.fillRect(0,0,w,h)
+drawNoise(st.id==='me' ? 0.4 : 1.5)
+
+  // click ripples
+  clickRipples=clickRipples.filter(rp=>{
+    let age=(t-rp.born)
+    let rad=age*180
+    let al=Math.max(0,0.4-age*0.4)
+    if(al<=0) return false
+    c.globalAlpha=al
+    c.strokeStyle='#aaa'
+    c.lineWidth=0.5
+    c.beginPath()
+    c.arc(rp.x,rp.y,rad,0,Math.PI*2)
+    c.stroke()
+    return true
+  })
+
+  // ghosts — past stanzas drifting away
+  ghosts.forEach((g,idx)=>{
+    let past=stanzas[g.si]
+    let age=(phase-0)  // just use alpha decay
+    g.alpha=Math.max(0,g.alpha-g.speed*0.008)
+    let fs2=fitFont(past.lines,w*0.5,Math.min(w,h)/9)
+    let drift=Math.sin(phase*0.2+idx)*8
+    drawText(past.lines,
+      w/2+g.dx+drift+px*0.5,
+      h/2+g.dy+py*0.5,
+      fs2,g.alpha*0.35,'#99aacc',0.3)
+  })
+
+  // shadow self — offset by mouse + time
+  let fs=fitFont(st.lines,w,Math.min(w,h)/(isAnswer?10:7))
+  let wobble=Math.sin(phase*1.1)*2.5
+  let shadowOff=isAnswer?0:Math.sin(phase*0.7)*(2+si*0.6)
+
+  drawText(st.lines,
+    w/2+shadowOff+px*1.5+wobble,
+    h/2+shadowOff*0.5+py*1.5,
+    fs,0.1+Math.sin(phase*0.8)*0.04,
+    `hsl(${200+si*12},50%,80%)`,0.4)
+
+  // primary text
+  let primary_alpha= isAnswer
+    ? 0.55+Math.sin(phase*0.3)*0.1
+    : isQuestion
+      ? 0.8+Math.sin(phase*2)*0.15
+      : 0.65+Math.sin(phase*0.9)*0.12
+
+  let lw=isAnswer?0.4:isQuestion?0.8:0.55
+  let col=isAnswer?'#c8d8ff':isQuestion?'#ffffff':'#cccccc'
+
+  drawText(st.lines,
+    w/2+px*0.3,
+    h/2+py*0.3,
+    fs,primary_alpha,col,lw)
+
+  c.globalAlpha=1
+
+  // tiny center witness dot
+  let pr=3+Math.sin(phase*1.8)*1.5
+  let glow=c.createRadialGradient(w/2+px,h/2+py,0,w/2+px,h/2+py,pr*6)
+  glow.addColorStop(0,`hsla(${210+si*8},60%,80%,0.12)`)
+  glow.addColorStop(1,'transparent')
+  c.fillStyle=glow
+  c.beginPath()
+  c.arc(w/2+px,h/2+py,pr*6,0,Math.PI*2)
+  c.fill()
+
+  requestAnimationFrame(draw)
+}
+
+gg.gain.value=0.45
+gg.connect(a.destination)
+wi.onresize=resize
+resize()
+tone(0)
+setInterval(advance,5500)
+requestAnimationFrame(draw)
+
+wi.addEventListener('mousemove',e=>{
+  mouseX=e.clientX;mouseY=e.clientY;lastMouse=phase
+})
+wi.addEventListener('click',e=>{
+  clickRipples.push({x:e.clientX,y:e.clientY,born:phase})
+  advance()
+})
+wi.addEventListener('touchmove',e=>{
+  mouseX=e.touches[0].clientX;mouseY=e.touches[0].clientY
+},{passive:true})
+wi.addEventListener('touchstart',e=>{
+  clickRipples.push({x:e.touches[0].clientX,y:e.touches[0].clientY,born:phase})
+  advance()
+},{passive:true})
+</script>
+</body>
+</html>
